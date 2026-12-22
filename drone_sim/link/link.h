@@ -39,7 +39,7 @@ class Link {
   // Non-blocking. If a whole frame is waiting, copies it into frame and returns true.
   // On entry len is the buffer capacity; on return it is the frame length.
   virtual bool receive(uint8_t* frame, size_t& len) = 0;
-
+  //children class assigns later on(secure_link)
   virtual LinkState state() const = 0;
 
   // Drops the connection. The drone calls this when it hears no heartbeat for 3 seconds.

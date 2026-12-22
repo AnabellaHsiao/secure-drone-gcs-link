@@ -1,0 +1,32 @@
+{
+  "name": "mission_01",
+  "description": "Take off, hover, fly an inspection pass and return home. The link drops twice. Use this file as is.",
+  "drone": 1,
+  "steps": [
+    { "do": "wait_link", "timeout": 30, "note": "ground: wait for drone 1" },
+    { "do": "command", "command": "ARM" },
+    { "do": "command", "command": "TAKEOFF", "alt": 1.5 },
+    { "do": "wait_mode", "mode": "HOLD", "timeout": 15, "note": "takeoff complete" },
+    { "do": "hold", "seconds": 3, "note": "hover" },
+
+    { "do": "link", "action": "stall", "seconds": 1.6, "note": "drop 1: link freezes, then everything queued arrives late" },
+    { "do": "hold", "seconds": 0.1 },
+    { "do": "command", "command": "GOTO", "x": 4, "y": 0, "z": 1.5, "must_ack": false, "note": "operator sends a GOTO into the frozen link; the GCS gives up on it after 1 s" },
+    { "do": "hold", "seconds": 2, "note": "link comes back" },
+    { "do": "wait_link", "timeout": 15 },
+    { "do": "hold", "seconds": 4, "note": "hover" },
+
+    { "do": "command", "command": "GOTO", "x": 4, "y": 0, "z": 2, "note": "inspection pass, leg 1" },
+    { "do": "wait_position", "x": 4, "y": 0, "z": 2, "timeout": 20 },
+    { "do": "command", "command": "GOTO", "x": 4, "y": 6, "z": 2, "note": "inspection pass, leg 2" },
+    { "do": "hold", "seconds": 1 },
+    { "do": "link", "action": "cut", "seconds": 5, "note": "drop 2: link cut mid-leg, connections dropped" },
+    { "do": "wait_link", "timeout": 30 },
+    { "do": "wait_position", "x": 4, "y": 6, "z": 2, "timeout": 20 },
+    { "do": "command", "command": "GOTO", "x": 0, "y": 6, "z": 2, "note": "inspection pass, leg 3" },
+    { "do": "wait_position", "x": 0, "y": 6, "z": 2, "timeout": 20 },
+
+    { "do": "command", "command": "RETURN", "note": "fly home and land" },
+    { "do": "wait_mode", "mode": "DISARMED", "timeout": 40, "note": "landed" }
+  ]
+}

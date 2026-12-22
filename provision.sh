@@ -28,9 +28,12 @@ issue() {
   cp keys/ca/ca.crt "$dir/ca.crt"
   rm "$dir/req.csr" "$dir/ext"
 }
+# GCS is the TLS server; drones connect to 127.0.0.1, so list it in the certificate
+issue gcs "extendedKeyUsage=serverAuth\nsubjectAltName=IP:127.0.0.1,DNS:localhost"
 
-issue gcs    "extendedKeyUsage=serverAuth\nsubjectAltName=IP:127.0.0.1,DNS:localhost"
+# Drones are TLS clients: one key each, so losing one doesn't expose the others
 issue drone1 "extendedKeyUsage=clientAuth"
 issue drone2 "extendedKeyUsage=clientAuth"
+issue drone3 "extendedKeyUsage=clientAuth"
 
 echo "Done. Keys are in keys/"

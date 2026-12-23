@@ -30,7 +30,11 @@ constexpr size_t kMaxRxBuffer = 64 * 1024;
 //max websocket payload size 64 KB.
 constexpr uint64_t kMaxWsPayload = 64 * 1024;
 
-
+// The drone's own clock. Only the drone ever interprets it.
+uint32_t now_ms() {
+  using namespace std::chrono;
+  return static_cast<uint32_t>(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+}
 
 /*Connects a TCP socket with a timeout, pass hostname(ip address) by const ref, 
 Unsigned 16-bit integer port number port, and maximum amount of time (in milliseconds)
@@ -173,6 +177,7 @@ SecureLink::~SecureLink() {
 
 bool SecureLink::handshake() {
   ssl_ = SSL_new(ctx_);
+  //SSL_set_fd(ssl_, fd_) connect to correct socket
   if (!ssl_ || SSL_set_fd(ssl_, fd_) != 1) return false;
   // The certificate must be for the address we meant to reach.
   if (X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(ssl_), cfg_.gcs_host.c_str()) != 1 &&
@@ -287,7 +292,7 @@ bool SecureLink::read_upgrade_reply(const std::string& key) {
   rx_.assign(reply.begin() + static_cast<long>(header_end + 4), reply.end());
   return true;
 }
-
+//encrypts & writes data onto encrypted connection ssl
 bool SecureLink::write_all(const uint8_t* data, size_t len) {
   while (len > 0) {
     ERR_clear_error();
@@ -303,6 +308,9 @@ bool SecureLink::write_all(const uint8_t* data, size_t len) {
 }
 
 bool SecureLink::send_ws(uint8_t opcode, const uint8_t* data, size_t len) {
+  //No need to change this function, its for WebSocket 
+ /* [WebSocket header][mask: 4 random bytes][stamp: 4 time bytes][frame]
+ └──────── added by send_ws()------────────┘└── added by send() -----──┘*/
   if (!ssl_) return false;
   uint8_t hdr[14];
   size_t h = 0;
@@ -316,6 +324,7 @@ bool SecureLink::send_ws(uint8_t opcode, const uint8_t* data, size_t len) {
   } else {
     return false;  // never needed for this protocol
   }
+  //[4][frame]
   uint8_t mask[4];
   if (RAND_bytes(mask, sizeof(mask)) != 1) return false;
   std::memcpy(hdr + h, mask, 4);
@@ -326,9 +335,22 @@ bool SecureLink::send_ws(uint8_t opcode, const uint8_t* data, size_t len) {
   return write_all(out.data(), out.size());
 }
 
+// Sends [our time, 4 bytes][frame].
 bool SecureLink::send(const uint8_t* frame, size_t len) {
   if (state_ != LinkState::Secure) return false;
-  if (!send_ws(0x2, frame, len)) {
+
+  // 1. What time is it on the drone's clock?
+  const uint32_t t = now_ms();
+
+  // 2. Start the message with that time, cut into 4 bytes
+  std::vector<uint8_t> msg = {static_cast<uint8_t>(t), static_cast<uint8_t>(t >> 8),
+                              static_cast<uint8_t>(t >> 16), static_cast<uint8_t>(t >> 24)};
+
+  // 3. concatenate the timestamp with the frame 
+  msg.insert(msg.end(), frame, frame + len);
+
+  // 4. Send both together
+  if (!send_ws(0x2, msg.data(), msg.size())) {
     fail();
     return false;
   }

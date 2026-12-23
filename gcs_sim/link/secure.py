@@ -55,7 +55,7 @@ def _cert_drone_id(ws: ServerConnection) -> int | None:
                 return int(match.group(1))
     return None
 
-
+STAMP_LEN = 4 
 class SecureLink(Link):
     """Lets verified ones in, passes their messages to the ground station, and throws out rule breakers.
     Looks after one drone's connection
@@ -72,6 +72,7 @@ class SecureLink(Link):
         self._conns: dict[int, ServerConnection] = {}
         self._rejected: set[int] = set()
         self._rx: asyncio.Queue[tuple[int, bytes]] = asyncio.Queue(maxsize=4096)
+        self._stamp:dict[int,bytes]={}
 
     async def start(self) -> None:
         """Starts the Connection
@@ -114,9 +115,13 @@ class SecureLink(Link):
         registered = False
         try:
             async for msg in ws:
-                if not isinstance(msg, bytes) or len(msg) < 6:
+                # if not isinstance(msg, bytes) or len(msg) < 6:
+                #     continue
+                # (claimed,) = struct.unpack_from("<H", msg, 4)  
+                if not isinstance(msg, bytes) or len(msg) < STAMP_LEN + 6:
                     continue
-                (claimed,) = struct.unpack_from("<H", msg, 4)  
+                stamp, msg = msg[:STAMP_LEN], msg[STAMP_LEN:]  # split the stamp from the frame
+                (claimed,) = struct.unpack_from("<H", msg, 4)
                 if claimed != drone_id:
                     self._rejected.add(drone_id)
                     await ws.close(1008, "drone ID does not match certificate")
@@ -130,6 +135,7 @@ class SecureLink(Link):
                         await old.close()
                 if self._conns.get(drone_id) is not ws:
                     break  # dropped or replaced: ignore anything left over
+                self._stamp[drone_id] = stamp
                 if self._rx.full():
                     self._rx.get_nowait()  # drop the oldest rather than block the socket
                 self._rx.put_nowait((drone_id, msg))

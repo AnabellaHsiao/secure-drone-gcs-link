@@ -131,8 +131,11 @@ class SecureLink(Link):
                     self._rejected.discard(drone_id)
                     old = self._conns.get(drone_id)
                     self._conns[drone_id] = ws
+                    # The drone is back on a new connection, but the old one is still open.
+                    # Don't wait for a goodbye: hang up now, so we can read the
+                    # heartbeats on the new connection straight away.
                     if old is not None:
-                        await old.close()
+                        old.transport.abort()
                 if self._conns.get(drone_id) is not ws:
                     break  # dropped or replaced: ignore anything left over
                 self._stamp[drone_id] = stamp
@@ -177,4 +180,5 @@ class SecureLink(Link):
         """
         ws = self._conns.pop(drone_id, None)
         if ws is not None:
-            asyncio.ensure_future(ws.close())
+            #throws the queue out, no running on old commands
+            ws.transport.abort()

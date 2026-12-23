@@ -11,16 +11,14 @@
 #include <openssl/err.h>
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
-
+#include <openssl/rand.h>
 #include <cctype>
 #include <cerrno>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstring>
-#include <random>
 #include <string>
-
 #include "ws_util.h"
 //box for code with no name. Hence its only visible for secure_link.cpp, secure privacy 
 namespace {
@@ -31,16 +29,8 @@ constexpr int kConnectTimeoutMs = 2000;
 constexpr size_t kMaxRxBuffer = 64 * 1024;
 //max websocket payload size 64 KB.
 constexpr uint64_t kMaxWsPayload = 64 * 1024;
-/*Random  number generator that returns a reference(&) of type std::mt19937
-the format std:: comes from cpp standard library, prevents naming confusion
-std::random_device{} creates the source of randomness, adding () it returns one number, this is our seed
-static std::mt19937 gen{} => standard formula for our generator, formulated incrementation
-and return the nonce generator gen
-*/
-std::mt19937& rng() {
-  static std::mt19937 gen{std::random_device{}()};
-  return gen;
-}
+
+
 
 /*Connects a TCP socket with a timeout, pass hostname(ip address) by const ref, 
 Unsigned 16-bit integer port number port, and maximum amount of time (in milliseconds)
@@ -145,9 +135,6 @@ bool upgrade_accepted(const std::string& headers, const std::string& key) {
 
 SecureLink::SecureLink(const LinkConfig& cfg) : cfg_(cfg) {
   std::signal(SIGPIPE, SIG_IGN);  // a dead connection must not kill the program
-  const std::string ca = cfg_.keys_dir + "/ca.crt";
-  const std::string cert = cfg_.keys_dir + "/cert.pem";
-  const std::string key = cfg_.keys_dir + "/key.pem";
   if (!load_keys()) {
     std::fprintf(stderr, "SecureLink: cannot load keys from '%s'\n", cfg_.keys_dir.c_str());
     SSL_CTX_free(ctx_);
@@ -160,9 +147,10 @@ bool SecureLink::load_keys() {
   const std::string ca = cfg_.keys_dir + "/ca.crt";
   const std::string cert = cfg_.keys_dir + "/cert.pem";
   const std::string key = cfg_.keys_dir + "/key.pem";
-
+  //creates the TLS settings that every later connection uses.
   ctx_ = SSL_CTX_new(TLS_client_method());
   if (!ctx_) return false;
+  //Defense on down grade attack
   if (SSL_CTX_set_min_proto_version(ctx_, TLS1_3_VERSION) != 1) return false;
 
   // Who we trust.
@@ -200,7 +188,7 @@ bool SecureLink::handshake() {
     if (left <= 0 || !wait_tls(ssl_, fd_, rc, left)) return false;
   }
 }
-
+/**/
 void SecureLink::fail() {
   SSL_free(ssl_);
   ssl_ = nullptr;
@@ -241,7 +229,10 @@ bool SecureLink::connect() {
 // Sends the HTTP request that turns the TLS connection into a WebSocket.
 bool SecureLink::upgrade_to_websocket() {
   uint8_t nonce[16];
-  for (auto& b : nonce) b = static_cast<uint8_t>(rng()());
+  if (RAND_bytes(nonce, sizeof(nonce)) != 1) {
+  fail();
+  return false;
+}
   const std::string key = ws::base64(nonce, sizeof(nonce));
   const std::string host = cfg_.gcs_host + ":" + std::to_string(cfg_.gcs_port);
   const std::string request = "GET /drone/" + std::to_string(cfg_.drone_id) + " HTTP/1.1\r\n" +
@@ -273,8 +264,13 @@ bool SecureLink::read_upgrade_reply(const std::string& key) {
     int n = SSL_read(ssl_, buf, sizeof(buf));
     if (n <= 0) {
       if (wait_tls(ssl_, fd_, n, left)) continue;
-      // A TLS error here means the GCS refused our certificate.
-      bool refused = SSL_get_error(ssl_, n) == SSL_ERROR_SSL;
+      // Only say Rejected if the GCS actually sent a refusal message (a TLS "alert").
+      // Otherwise, it's just a lost connection.
+      //ERR_GET_REASON(ERR_peek_error()) >= SSL_AD_REASON_OFFSET gives both lost connection and certificate rejection
+      //we only want to reject when certificate is rejected not lost connection(reconnecting)
+      bool refused = SSL_get_error(ssl_, n) == SSL_ERROR_SSL &&
+               ERR_GET_REASON(ERR_peek_error()) >= SSL_AD_REASON_OFFSET;  // peer sent a TLS alert
+      //fail() reaches the reconnecting state
       fail();
       if (refused) state_ = LinkState::Rejected;
       return false;
@@ -321,7 +317,7 @@ bool SecureLink::send_ws(uint8_t opcode, const uint8_t* data, size_t len) {
     return false;  // never needed for this protocol
   }
   uint8_t mask[4];
-  for (auto& b : mask) b = static_cast<uint8_t>(rng()());
+  if (RAND_bytes(mask, sizeof(mask)) != 1) return false;
   std::memcpy(hdr + h, mask, 4);
   h += 4;
   std::vector<uint8_t> out(hdr, hdr + h);

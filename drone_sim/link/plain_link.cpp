@@ -25,7 +25,12 @@ namespace {
 constexpr int kConnectTimeoutMs = 2000;
 constexpr size_t kMaxRxBuffer = 64 * 1024;
 constexpr uint64_t kMaxWsPayload = 64 * 1024;
-
+/*Random  number generator that returns a reference(&) of type std::mt19937
+the format std:: comes from cpp standard library, prevents naming confusion
+std::random_device{} creates the source of randomness, adding () it returns one number, this is our seed
+static std::mt19937 gen{} => standard formula for our generator, formulated incrementation
+and return the nonce generator gen => modified to opnssl version for less predictability
+*/
 std::mt19937& rng() {
   static std::mt19937 gen{std::random_device{}()};
   return gen;

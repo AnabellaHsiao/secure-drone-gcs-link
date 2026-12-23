@@ -152,7 +152,8 @@ class SecureLink(Link):
         if ws is None:
             return False
         try:
-            await ws.send(frame)
+            #last time stamp we got from this drone + frame
+            await ws.send(self._stamp[drone_id] + frame)  # newest drone time + frame
             return True
         except ConnectionClosed:
             return False

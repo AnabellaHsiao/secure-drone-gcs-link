@@ -29,6 +29,10 @@ constexpr int kConnectTimeoutMs = 2000;
 constexpr size_t kMaxRxBuffer = 64 * 1024;
 //max websocket payload size 64 KB.
 constexpr uint64_t kMaxWsPayload = 64 * 1024;
+constexpr size_t kStampLen = 4;             // time stamp in front of every frame
+constexpr size_t kMaxFrame = 16 + 256 + 2;  // header + max payload + CRC = 274
+constexpr uint32_t kMaxCmdAgeMs = 500;      // drop commands older than this; below the GCS's 1 s timeout
+constexpr uint8_t kTypeCmd = 0x02;          // frame type for commands (SPEC.md)
 
 // The drone's own clock. Only the drone ever interprets it.
 uint32_t now_ms() {
@@ -193,7 +197,7 @@ bool SecureLink::handshake() {
     if (left <= 0 || !wait_tls(ssl_, fd_, rc, left)) return false;
   }
 }
-/**/
+/* Case: broken issue(handshake goes wrong), does not send msg to hsc and shuts down immediately*/
 void SecureLink::fail() {
   SSL_free(ssl_);
   ssl_ = nullptr;
@@ -202,7 +206,8 @@ void SecureLink::fail() {
   rx_.clear();
   state_ = LinkState::Reconnecting;
 }
-
+//Case: no hearbeat for more than 3 sec, destructor is down => we choose to close it
+//send msg to gsc, voluntary closure
 void SecureLink::close() {
   if (state_ == LinkState::Secure) {
     uint8_t code[2] = {0x03, 0xE8};  // 1000, normal closure
@@ -357,10 +362,39 @@ bool SecureLink::send(const uint8_t* frame, size_t len) {
   return true;
 }
 
+// bool SecureLink::receive(uint8_t* frame, size_t& len) {
+//   if (state_ != LinkState::Secure) return false;
+//   if (!read_available()) return false;
+//   return next_message(frame, len);
+// }
+// Receives [our time, sent back by the GCS][frame]. Drops commands that are too old.
 bool SecureLink::receive(uint8_t* frame, size_t& len) {
   if (state_ != LinkState::Secure) return false;
   if (!read_available()) return false;
-  return next_message(frame, len);
+  uint8_t msg[kStampLen + kMaxFrame];
+  //inf loop
+  for (;;) {
+    // 1. Take the next message, if there is one
+    size_t n = sizeof(msg);
+    if (!next_message(msg, n)) return false;
+    if (n < kStampLen + 4 || n - kStampLen > len) continue;  // too short or too big
+
+    // 2. Put the 4 time bytes back together, and work out the age
+    const uint8_t* body = msg + kStampLen;
+    const uint32_t echo = msg[0] | (msg[1] << 8) | (msg[2] << 16) | (static_cast<uint32_t>(msg[3]) << 24);
+    const uint32_t age = now_ms() - echo;
+
+    // 3. An old command? Throw it away and look at the next message
+    if (body[3] == kTypeCmd && age > kMaxCmdAgeMs) {
+      std::fprintf(stderr, "SecureLink: dropped late command (%u ms old)\n", age);
+      continue;
+    }
+
+    // 4. Fresh: give the flight code the frame, without the stamp
+    len = n - kStampLen;
+    std::memcpy(frame, body, len);
+    return true;
+  }
 }
 
 // Decrypts whatever has arrived into rx_. Returns false if the link broke.

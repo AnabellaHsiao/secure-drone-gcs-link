@@ -14,13 +14,19 @@ MITM_PORT = 19443    # the attacker: the drone connects here
 class Mitm:
     """Passes bytes along both ways, and keeps a copy of all of them."""
 
-    def __init__(self):
+    def __init__(self, change=None, change_down=None):
+        self._server = None 
+        self.change = change            # alters what the drone sends
+        self.change_down = change_down  # alters what the GCS sends
+        self.connections = 0            # how many times the drone has connected
         self.up = bytearray()    # drone -> GCS
         self.down = bytearray()  # GCS -> drone
-        self._tasks = set()
 
     async def start(self):
+        self._server = None 
         self._server = await asyncio.start_server(self._on_drone, "127.0.0.1", MITM_PORT)
+    def stop(self):
+        self._server.close()
 
     async def _on_drone(self, drone_r, drone_w):
         try:
@@ -28,6 +34,7 @@ class Mitm:
         except OSError:
             drone_w.close()
             return
+        self.connections += 1
         await asyncio.gather(self._pass_on(drone_r, gcs_w, self.up),
                              self._pass_on(gcs_r, drone_w, self.down))
 
@@ -35,6 +42,10 @@ class Mitm:
         try:
             while data := await reader.read(4096):
                 copy += data          # the attack: keep a copy
+                if self.change and copy is self.up:
+                    data = self.change(data)
+                if self.change_down and copy is self.down:
+                    data = self.change_down(data)
                 writer.write(data)    # pass it on, so nobody notices
                 await writer.drain()
         except OSError:

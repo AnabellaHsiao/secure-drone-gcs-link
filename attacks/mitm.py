@@ -55,11 +55,11 @@ class Mitm:
             writer.close()
 
 
-async def start_gcs(link, *extra):
+async def start_gcs(link, *extra, keys="keys/gcs"):
     """Starts the real gcs_sim. -u = print straight away, so we can read its output."""
     return await asyncio.create_subprocess_exec(
         sys.executable, "-u", "gcs_sim/gcs_sim.py", "--listen", f"127.0.0.1:{GCS_PORT}",
-        "--link", link, "--keys", "keys/gcs", "--netem", "none", *extra, cwd=ROOT,
+        "--link", link, "--keys", str(keys), "--netem", "none", *extra, cwd=ROOT,
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
 
 async def start_drone(link, port=MITM_PORT):

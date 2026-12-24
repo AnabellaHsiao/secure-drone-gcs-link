@@ -7,7 +7,7 @@
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
-
+#include <netinet/tcp.h>
 #include <openssl/err.h>
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
@@ -87,6 +87,8 @@ int tcp_connect(const std::string& host, uint16_t port, int timeout_ms) {
     }
     if (rc == 0) {
       // the socket stays non-blocking; we wait with poll()
+      int no_delay = 1;  // send small messages at once, don't wait to fill a packet
+      setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &no_delay, sizeof(no_delay));
 #ifdef SO_NOSIGPIPE
       int one = 1;
       setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
@@ -453,8 +455,8 @@ bool SecureLink::next_message(uint8_t* frame, size_t& len) {
       case 0x8:  // close
         fail();
         return false;
-      case 0x9:  // ping
-        send_ws(0xA, payload, static_cast<size_t>(plen));
+      case 0x9:  // ping, call fail() when we can't send
+        if (!send_ws(0xA, payload, static_cast<size_t>(plen))) { fail(); return false; }
         break;
       default:  // text, pong: ignored
         break;

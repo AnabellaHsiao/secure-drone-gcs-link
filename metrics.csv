@@ -1,0 +1,5 @@
+msg,n,p50_ms,p99_ms,cpu_pct
+plain_CMD_ACK,2000,11.95,28.82,0.99
+plain_TELEM,2024,0.77,3.48,0.99
+secure_CMD_ACK,2000,11.77,31.05,1.45
+secure_TELEM,2025,0.72,2.39,1.45

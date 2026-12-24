@@ -220,7 +220,9 @@ void SecureLink::close() {
 bool SecureLink::connect() {
   fail();  // start from a clean state
   if (!ctx_) return false;
-  deadline_ = deadline_in(kConnectTimeoutMs);  // one limit for TCP, TLS and WebSocket together
+  // One timer for TCP, TLS and the WebSocket upgrade together. With a timer each, a slow
+  // or fake GCS could block the drone's loop for up to 6 s.
+  deadline_ = deadline_in(kConnectTimeoutMs); 
   fd_ = tcp_connect(cfg_.gcs_host, cfg_.gcs_port, kConnectTimeoutMs);
   if (fd_ < 0) return false;
 

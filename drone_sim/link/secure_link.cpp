@@ -190,12 +190,11 @@ bool SecureLink::handshake() {
       SSL_set1_host(ssl_, cfg_.gcs_host.c_str()) != 1) {
     return false;
   }
-  auto deadline = deadline_in(kConnectTimeoutMs);
   for (;;) {
     ERR_clear_error();
     int rc = SSL_connect(ssl_);
     if (rc == 1) return true;
-    int left = ms_left(deadline);
+    int left = ms_left(deadline_);
     if (left <= 0 || !wait_tls(ssl_, fd_, rc, left)) return false;
   }
 }
@@ -221,7 +220,7 @@ void SecureLink::close() {
 bool SecureLink::connect() {
   fail();  // start from a clean state
   if (!ctx_) return false;
-
+  deadline_ = deadline_in(kConnectTimeoutMs);  // one limit for TCP, TLS and WebSocket together
   fd_ = tcp_connect(cfg_.gcs_host, cfg_.gcs_port, kConnectTimeoutMs);
   if (fd_ < 0) return false;
 
@@ -263,10 +262,9 @@ bool SecureLink::upgrade_to_websocket() {
 bool SecureLink::read_upgrade_reply(const std::string& key) {
   std::string reply;
   size_t header_end = std::string::npos;
-  auto deadline = deadline_in(kConnectTimeoutMs);
 
   while (header_end == std::string::npos) {
-    int left = ms_left(deadline);
+    int left = ms_left(deadline_);
     if (left <= 0 || reply.size() > 8192) {
       fail();
       return false;

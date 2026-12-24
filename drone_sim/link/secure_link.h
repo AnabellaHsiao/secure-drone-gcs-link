@@ -3,7 +3,7 @@
 
 #include <string>
 #include <vector>
-
+#include <chrono>
 #include "link.h"
 
 typedef struct ssl_ctx_st SSL_CTX;
@@ -36,5 +36,6 @@ class SecureLink : public Link {
   SSL* ssl_ = nullptr;
   int fd_ = -1;
   LinkState state_ = LinkState::Reconnecting;
+  std::chrono::steady_clock::time_point deadline_;  // when connect() must give up
   std::vector<uint8_t> rx_;  // bytes received but not yet parsed
 };

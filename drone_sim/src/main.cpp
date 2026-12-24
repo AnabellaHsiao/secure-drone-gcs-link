@@ -150,6 +150,7 @@ int main(int argc, char** argv) {
     // Reconnect once a second while the link is down.
     if (!up && t - last_try >= kRetryPeriod) {
       last_try = t;
+      // If connected, restart the heartbeat timer
       if (link->connect()) last_hb_rx = now_s();
       t = now_s();
       st = link->state();

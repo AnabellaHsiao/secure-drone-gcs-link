@@ -21,9 +21,9 @@ class Mitm:
         self.connections = 0            # how many times the drone has connected
         self.up = bytearray()    # drone -> GCS
         self.down = bytearray()  # GCS -> drone
+        self.to_drone = None     # the open connection to the drone
 
     async def start(self):
-        self._server = None 
         self._server = await asyncio.start_server(self._on_drone, "127.0.0.1", MITM_PORT)
     def stop(self):
         self._server.close()
@@ -35,6 +35,7 @@ class Mitm:
             drone_w.close()
             return
         self.connections += 1
+        self.to_drone = drone_w  # so an attack can send its own bytes to the drone
         await asyncio.gather(self._pass_on(drone_r, gcs_w, self.up),
                              self._pass_on(gcs_r, drone_w, self.down))
 
@@ -54,13 +55,12 @@ class Mitm:
             writer.close()
 
 
-async def start_gcs(link):
+async def start_gcs(link, *extra):
     """Starts the real gcs_sim. -u = print straight away, so we can read its output."""
     return await asyncio.create_subprocess_exec(
         sys.executable, "-u", "gcs_sim/gcs_sim.py", "--listen", f"127.0.0.1:{GCS_PORT}",
-        "--link", link, "--keys", "keys/gcs", "--netem", "none", cwd=ROOT,
+        "--link", link, "--keys", "keys/gcs", "--netem", "none", *extra, cwd=ROOT,
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
-
 
 async def start_drone(link, port=MITM_PORT):
     """Starts the real drone_sim, but pointed at the attacker."""

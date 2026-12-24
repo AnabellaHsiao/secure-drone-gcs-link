@@ -1,0 +1,16 @@
+{
+  "name": "mission_replay",
+  "description": "Short flight for attacks/replay.py: fly to x=3 and back, then hover while the attacker replays the first GOTO.",
+  "drone": 1,
+  "steps": [
+    { "do": "wait_link", "timeout": 30 },
+    { "do": "command", "command": "ARM" },
+    { "do": "command", "command": "TAKEOFF", "alt": 1.5 },
+    { "do": "wait_mode", "mode": "HOLD", "timeout": 15 },
+    { "do": "command", "command": "GOTO", "x": 3, "y": 0, "z": 1.5 },
+    { "do": "wait_position", "x": 3, "y": 0, "z": 1.5, "timeout": 20 },
+    { "do": "command", "command": "GOTO", "x": 0, "y": 0, "z": 1.5 },
+    { "do": "wait_position", "x": 0, "y": 0, "z": 1.5, "timeout": 20 },
+    { "do": "hold", "seconds": 30, "note": "the attacker replays now" }
+  ]
+}

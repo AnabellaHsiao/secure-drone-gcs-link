@@ -1,6 +1,7 @@
 # Secure Link take-home: starter kit
 
 This kit is a working drone and ground control station (GCS) that talk over plain `ws://`, with no security at all. Your job is to secure that link. The brief (the slide deck) explains what "secure" means here and what to hand in.
+> **This repo contains my solution.** See [My solution](#my-solution-how-to-run-it) for the new files and how to run it. The text below is the original starter kit README.
 
 ## What's in the kit
 
@@ -110,6 +111,19 @@ python3 gcs_sim/gcs_sim.py --keys keys/gcs                # SecureLink
 | 9444 | link proxy control |
 
 ## My solution: how to run it
+What I added:
+
+```
+drone_sim/link/secure_link.*   SecureLink on the drone (C++)
+gcs_sim/link/secure.py         SecureLink on the GCS (Python)
+provision.sh                   creates every key, and adds a new GCS
+attacks/                       five attacks, run_all.sh runs them all
+measure.py                     measures latency and CPU
+metrics.csv                    the results, measured on Ubuntu
+THREAT_MODEL.md                who I defend against, and what isn't covered
+DESIGN.md                      protocol, key setup, lost-drone plan, limits
+AI_USAGE.md                    where I used AI
+```
 
 SecureLink also needs OpenSSL. On Ubuntu:
 

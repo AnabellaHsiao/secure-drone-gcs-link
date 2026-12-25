@@ -201,7 +201,7 @@ The GCS closes a silent link with `abort()`. A polite close waits for the other 
 - **One CA for all the devices,** valid for 365 days. Each side trusts the CA, not a list of devices.
 - **One key and certificate per device,** valid for 90 days. Losing one drone doesn't expose the keys of the others.
 - **Separate roles.** A drone's certificate is only valid for a drone, so it can't be used to act as a GCS.
-- **Adding a GCS:** `./provision.sh add-gcs gcs2 <ip>` signs a new certificate with the same CA. The drones need no change, because they trust the CA.
+- **Adding a GCS:** `./provision.sh add-gcs gcs2 <ip>` signs a new certificate with the same CA. The drones need no change, because they trust the CA. I ran both GCSs at the same time on Ubuntu, each with its own drone, and both links were Secure.
 - **No password on the private keys,** so the drone can reconnect without a person typing one. The cost is that anyone who copies a key can act as that device.
 
 ### Same result on every machine
@@ -228,16 +228,16 @@ There is no way to revoke one drone yet. A lost drone's certificate works until 
 
 ## Cost
 
-The security adds almost no delay and less than half a percent of one CPU core. `measure.py` sent 2000 commands per link at 50 Hz and timed each one until its ACK came back.
+On Ubuntu, SecureLink was not slower than PlainLink, and it used about 1.4% more of one CPU core. `measure.py` sent 2000 commands per link at 50 Hz and timed each one until its ACK came back. The full results are in `metrics.csv`.
 
 | Link | Typical (p50) | Slow case (p99) | Drone CPU |
 | --- | --- | --- | --- |
-| PlainLink | 11.95 ms | 28.82 ms | 0.99% |
-| SecureLink | 11.77 ms | 31.05 ms | 1.45% |
+| PlainLink | 32.60 ms | 96.36 ms | 0.66% |
+| SecureLink | 28.37 ms | 94.71 ms | 2.03% |
 
-Measured on my Mac. Most of the delay is the drone's loop, which looks for messages every 20 ms. Small differences between the two links are noise.
-
-SecureLink also sets `TCP_NODELAY`, so TCP sends small messages at once and doesn't hold them back.
+- **Why SecureLink isn't slower:** it sets `TCP_NODELAY`, so TCP sends small messages at once and doesn't hold them back. PlainLink doesn't, so this is not a measurement of encryption alone.
+- **Where the delay comes from:** mostly the drone's loop, which looks for messages every 20 ms, and the virtual machine I measured in. On my Mac, without a virtual machine, the same test gave 12.34 / 30.42 ms for PlainLink and 13.79 / 34.78 ms for SecureLink.
+- **Is it fast enough?** Yes. The slow case is under 100 ms, and the drone accepts commands up to 500 ms old.
 
 ## Testing
 

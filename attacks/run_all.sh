@@ -10,7 +10,7 @@ PY="${PYTHON:-python3}"
 
 failed=0
 summary=""
-for attack in sniff tamper replay rogue_gcs; do
+for attack in sniff tamper replay rogue_gcs identity; do
   echo "== $attack"
   if "$PY" "attacks/$attack.py"; then
     summary+="PASS  $attack"$'\n'

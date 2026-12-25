@@ -109,6 +109,24 @@ python3 gcs_sim/gcs_sim.py --keys keys/gcs                # SecureLink
 | 9443 | link proxy, for drones |
 | 9444 | link proxy control |
 
-## Questions
+## My solution: how to run it
 
-Email us any time during the week.
+SecureLink also needs OpenSSL. On Ubuntu:
+
+```bash
+sudo apt update
+sudo apt install git cmake g++ python3-venv libssl-dev openssl
+```
+
+After the setup above, run these in order:
+
+```bash
+./provision.sh              # makes all the keys (none are in git)
+./run_demo.sh secure        # builds the drone and flies mission_01
+./attacks/run_all.sh        # runs every attack and prints PASS or FAIL
+python measure.py           # about 2 minutes, writes metrics.csv
+```
+
+With SecureLink, the mission should end with **0 ran late**.
+
+Read next: `THREAT_MODEL.md`, `DESIGN.md` and `AI_USAGE.md`.
